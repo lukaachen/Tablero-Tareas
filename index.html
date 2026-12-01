@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tablero de Tareas</title>
+<meta name="theme-color" content="#05070f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tareas">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: consola de mando arriba, panel de lecturas, y tres módulos de estación separados (apilados en móvil) sobre un campo de estrellas animado */
+:root {
+  --space: #05070f; --hull: rgba(16, 22, 40, 0.78); --hull-solid: #10162a; --panel: rgba(24, 32, 58, 0.85);
+  --fg: #e6ebff; --muted: #8c96b8; --line: rgba(140, 160, 230, 0.22);
+  --accent: #6ee7ff; --accent-ink: #04121a;
+  --todo: #a5b4fc; --doing: #ffb547; --done: #4ade80; --danger: #ff6b6b;
+  --font-display: "Sora", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { background: var(--space); }
+body { color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; min-height: 100vh; overflow-x: hidden; }
+#stars { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+#fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 40; pointer-events: none; }
+body::after { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%); }
+
+.wrap { position: relative; z-index: 2; max-width: 1280px; margin: 0 auto; padding-block: 24px 56px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+
+/* Consola */
+.console { background: var(--hull); border: 1px solid var(--line); border-radius: 18px; padding: 20px 22px;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; justify-content: space-between;
+  box-shadow: 0 0 0 1px rgba(110, 231, 255, 0.05), 0 20px 60px -30px rgba(110, 231, 255, 0.35); }
+.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.orbit { width: 46px; height: 46px; flex: none; position: relative; border-radius: 50%; border: 1px dashed rgba(110, 231, 255, 0.5); }
+.orbit::before { content: ""; position: absolute; inset: 15px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #b6f4ff, #2a86c9 70%); box-shadow: 0 0 14px rgba(110, 231, 255, 0.7); }
+.orbit::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--doing); top: -4px; left: 50%; margin-left: -3.5px; transform-origin: 3.5px 26px; animation: orbit 6s linear infinite; box-shadow: 0 0 8px var(--doing); }
+@keyframes orbit { to { transform: rotate(360deg); } }
+h1 { font-family: var(--font-display); font-size: clamp(1.5rem, 3vw, 2rem); margin: 0; letter-spacing: -0.015em; text-wrap: balance; }
+.callsign { font-family: var(--font-mono); font-size: 12px; color: var(--accent); letter-spacing: 0.08em; margin: 0; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.search { position: relative; }
+.search input { padding-left: 32px; width: 220px; max-width: 100%; }
+.search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; stroke: var(--muted); fill: none; }
+
+button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); padding: 8px 14px; transition: transform .15s, box-shadow .2s, background .2s, border-color .2s; }
+button:hover:not(:disabled) { border-color: rgba(110, 231, 255, 0.5); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.primary { background: linear-gradient(180deg, #8ff0ff, #3cc8ec); color: var(--accent-ink); border-color: transparent; font-weight: 700; font-family: var(--font-display); letter-spacing: 0; box-shadow: 0 0 22px -4px rgba(110, 231, 255, 0.7); }
+.primary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 0 30px -2px rgba(110, 231, 255, 0.9); }
+.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 4px 8px; font-size: 13px; }
+.ghost:hover:not(:disabled) { color: var(--fg); border-color: var(--line); }
+.danger { color: var(--danger); }
+input, textarea, select { font: inherit; color: var(--fg); background: rgba(5, 8, 20, 0.7); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; width: 100%; box-sizing: border-box; }
+input::placeholder, textarea::placeholder { color: #5e6788; }
+input[type="date"] { color-scheme: dark; }
+
+/* Lecturas */
+.readouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.gauge { background: var(--hull); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; display: grid; gap: 6px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); min-width: 0; }
+.gauge .lbl { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.gauge .val { font-family: var(--font-display); font-size: 1.9rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--c, var(--fg)); text-shadow: 0 0 18px color-mix(in srgb, var(--c, var(--accent)) 50%, transparent); }
+.bar { height: 4px; border-radius: 4px; background: rgba(140, 160, 230, 0.15); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--c, var(--accent)); box-shadow: 0 0 10px var(--c, var(--accent)); transition: width .8s cubic-bezier(.2,.8,.2,1); }
+
+.notice { background: rgba(255, 107, 107, 0.12); border: 1px solid rgba(255, 107, 107, 0.4); border-radius: 12px; padding: 12px 14px; margin: 0; }
+
+/* Módulos */
+.station { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; align-items: start; }
+@media (max-width: 900px) { .station { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+.module { position: relative; min-width: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 10%, var(--hull-solid)) 0%, var(--hull) 140px);
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); border-radius: 20px; padding: 0 14px 16px;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 0 40px -18px var(--c), inset 0 1px 0 rgba(255,255,255,0.05); transition: box-shadow .25s, transform .25s; }
+.module.drop { box-shadow: 0 0 0 2px var(--c), 0 0 60px -10px var(--c); transform: scale(1.01); }
+.module-head { display: flex; align-items: center; gap: 10px; padding: 16px 4px 14px; margin-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.beacon { width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); animation: pulse 2.4s ease-in-out infinite; flex: none; }
+@keyframes pulse { 50% { box-shadow: 0 0 2px var(--c); opacity: .55; } }
+.module-head h2 { font-family: var(--font-display); font-size: 1.05rem; margin: 0; letter-spacing: -0.01em; }
+.module-head .code { font-family: var(--font-mono); font-size: 11px; color: var(--muted); letter-spacing: 0.1em; }
+.module-head .n { margin-left: auto; font-family: var(--font-mono); font-size: 13px; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); border-radius: 999px; padding: 1px 10px; font-variant-numeric: tabular-nums; }
+.bay { display: grid; gap: 12px; min-height: 90px; }
+.empty { color: var(--muted); font-size: 14px; padding: 22px 12px; border: 1px dashed color-mix(in srgb, var(--c) 35%, transparent); border-radius: 14px; text-align: center; }
+
+.card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 10px 16px; display: grid; gap: 9px; min-width: 0; overflow: hidden;
+  animation: dock .45s cubic-bezier(.2,.8,.2,1) both; transition: transform .2s, border-color .2s, box-shadow .2s; }
+.card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); box-shadow: 0 0 12px var(--c); }
+.card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--c) 50%, transparent); box-shadow: 0 10px 30px -14px var(--c); }
+.card[draggable="true"] { cursor: grab; }
+.card.dragging { opacity: .4; }
+@keyframes dock { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+.card h3 { margin: 0; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.card.is-done h3 { text-decoration: line-through; text-decoration-color: var(--done); color: var(--muted); }
+.desc { margin: 0; color: #b3bbd8; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.desc.clamp { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.more { justify-self: start; padding: 0; font-size: 12px; border: 0; background: none; color: var(--accent); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+.chip { font-family: var(--font-mono); font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; overflow-wrap: anywhere; }
+.chip.who { color: var(--accent); border-color: rgba(110, 231, 255, 0.35); }
+.chip.late { color: var(--danger); border-color: rgba(255, 107, 107, 0.5); }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; font-size: 12px; padding: 6px 4px; background: transparent; color: var(--muted); }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--c) 22%, transparent); color: var(--c); font-weight: 600; }
+.card-foot { display: flex; justify-content: flex-end; gap: 4px; flex-wrap: wrap; align-items: center; }
+.confirm { font-size: 13px; color: var(--danger); margin-right: auto; }
+.c-todo { --c: var(--todo); } .c-doing { --c: var(--doing); } .c-done { --c: var(--done); }
+
+/* Formulario flotante */
+.overlay { position: fixed; inset: 0; z-index: 20; background: rgba(2, 4, 12, 0.7); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  display: grid; place-items: center; overflow-y: auto;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.editor { width: min(560px, 100%); background: var(--hull-solid); border: 1px solid rgba(110, 231, 255, 0.35); border-radius: 18px; padding: 22px; display: grid; gap: 14px;
+  box-shadow: 0 0 80px -20px rgba(110, 231, 255, 0.6); animation: dock .3s cubic-bezier(.2,.8,.2,1) both; box-sizing: border-box; }
+.editor h2 { font-family: var(--font-display); font-size: 1.2rem; margin: 0; }
+.field { display: grid; gap: 5px; }
+.field label { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+textarea { min-height: 120px; resize: vertical; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; }
+.row > .field { flex: 1 1 150px; }
+.actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* ---------- Vidrio ---------- */
+.console, .gauge, .module, .card, .editor, .notice {
+  position: relative; isolation: isolate;
+  background: linear-gradient(135deg, rgba(255,255,255,0.07), rgba(255,255,255,0) 45%, rgba(255,255,255,0.03)), var(--glass-tint, rgba(14, 20, 44, 0.08));
+  border: 1px solid rgba(255,255,255,0.14);
+  -webkit-backdrop-filter: blur(var(--blur, 7px)) saturate(150%); backdrop-filter: blur(var(--blur, 7px)) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(255,255,255,0.04), inset 0 0 30px rgba(255,255,255,0.025), 0 24px 60px -30px rgba(0,0,0,0.9);
+}
+.console::after, .gauge::after, .module::after, .editor::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
+  background: radial-gradient(120% 60% at 10% 0%, rgba(255,255,255,0.10), transparent 60%);
+}
+.module { --glass-tint: color-mix(in srgb, var(--c) 4%, rgba(12, 18, 40, 0.06)); --blur: 8px;
+  border-color: color-mix(in srgb, var(--c) 38%, rgba(255,255,255,0.10));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 40px color-mix(in srgb, var(--c) 8%, transparent), 0 0 50px -20px var(--c), 0 30px 70px -35px rgba(0,0,0,0.9); }
+.module.drop { box-shadow: 0 0 0 2px var(--c), 0 0 70px -8px var(--c); }
+.card { --glass-tint: rgba(10, 14, 30, 0.22); --blur: 4px; border-color: rgba(255,255,255,0.12); }
+.card:hover { --glass-tint: rgba(10, 14, 30, 0.32); }
+.gauge { --glass-tint: rgba(12, 18, 40, 0.06); }
+.editor { --glass-tint: rgba(12, 18, 42, 0.45); --blur: 22px; border-color: rgba(110, 231, 255, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 0 90px -20px rgba(110, 231, 255, 0.55); }
+.overlay { background: rgba(2, 4, 12, 0.35); }
+.notice { --glass-tint: rgba(255, 80, 80, 0.12); border-color: rgba(255, 107, 107, 0.45); }
+input, textarea, select { background: rgba(255,255,255,0.05); border-color: rgba(255,255,255,0.16); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+select option { background: #121831; }
+.seg { background: rgba(255,255,255,0.03); border-color: rgba(255,255,255,0.14); }
+.empty { background: rgba(255,255,255,0.02); }
+h1, h2, h3, .val { text-shadow: 0 1px 12px rgba(0,0,0,0.6); }
+.desc { color: #c3cae6; }
+button:not(.primary):not(.ghost):not(.more) { background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.16); }
+
+.badge { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 4px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+.vault { width: min(620px, 100%); max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow-y: auto; }
+.vault-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.vault-note { margin: 0; color: var(--muted); font-size: 14px; }
+.vault-sub { margin: 6px 0 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.vault-list { display: grid; gap: 8px; }
+.vrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px 12px; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; background: rgba(255,255,255,0.04); }
+.vrow .vt { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.vrow .vs { display: block; color: var(--muted); font-size: 12px; font-family: var(--font-mono); }
+.vrow .va { display: flex; gap: 4px; flex-wrap: wrap; }
+.vempty { color: var(--muted); font-size: 14px; padding: 8px 2px; margin: 0; }
+.actions.start { justify-content: flex-start; }
+.filebtn { cursor: pointer; border-radius: 10px; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06); padding: 8px 14px; }
+.filebtn:focus-within, .filebtn:hover { border-color: rgba(110, 231, 255, 0.5); }
+.vault-msg { margin: 0; min-height: 1.2em; font-size: 14px; color: var(--accent); }
+
+@media (max-width: 560px) {
+  .console { padding: 16px; }
+  .tools { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .search { grid-column: 1 / -1; }
+  .search input { width: 100%; }
+  #newBtn { grid-column: 1 / -1; padding-block: 11px; }
+  #logoutBtn { grid-column: 1 / -1; justify-self: end; }
+  .readouts { gap: 10px; }
+  .gauge { padding: 10px 12px; }
+  .gauge .val { font-size: 1.5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- Página independiente ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+:root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+body { margin: 0; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+img { max-width: 100%; }
+.auth { position: relative; z-index: 2; min-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); display: grid; place-items: center;
+  padding-block: 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.auth-card { width: min(420px, 100%); }
+.auth-msg { margin: 0; min-height: 1.2em; font-size: 14px; color: var(--danger); }
+.auth-msg.ok { color: var(--done); }
+input, textarea, select { font-size: 16px; } /* evita el zoom automático de Safari */
+
+</style>
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+
+
+<main class="auth" id="auth">
+  <form class="editor auth-card" id="loginForm" aria-labelledby="authTitle">
+    <div class="brand">
+      <div class="orbit" aria-hidden="true"></div>
+      <div>
+        <p class="callsign">ACCESO PRIVADO</p>
+        <h1 id="authTitle">Tablero de Tareas</h1>
+      </div>
+    </div>
+    <div class="field">
+      <label for="lEmail">Email</label>
+      <input id="lEmail" type="email" autocomplete="username" required>
+    </div>
+    <div class="field">
+      <label for="lPass">Contraseña</label>
+      <input id="lPass" type="password" autocomplete="current-password" required>
+    </div>
+    <p class="auth-msg" id="authMsg" role="status"></p>
+    <div class="actions">
+      <button type="button" class="ghost" id="forgotBtn">Olvidé mi contraseña</button>
+      <button type="submit" class="primary" id="loginBtn">Entrar</button>
+    </div>
+  </form>
+</main>
+
+<div class="wrap" id="app" hidden>
+  <header class="console">
+    <div class="brand">
+      <div class="orbit" aria-hidden="true"></div>
+      <div>
+        <p class="callsign" id="clock">SINCRONIZANDO…</p>
+        <h1>Tablero de Tareas</h1>
+      </div>
+    </div>
+    <div class="tools">
+      <label class="search" for="q">
+        <svg viewBox="0 0 24 24" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <input id="q" type="search" placeholder="Buscar tarea…" aria-label="Buscar tarea">
+      </label>
+      <button id="vaultBtn" type="button">Respaldo <span class="badge" id="trashBadge" hidden>0</span></button>
+      <button id="fxBtn" type="button" aria-pressed="false" title="Activa naves y más animación">Efectos: sobrios</button>
+      <button class="primary" id="newBtn" type="button">+ Nueva tarea</button>
+      <button type="button" class="ghost" id="logoutBtn">Salir</button>
+    </div>
+  </header>
+
+  <section class="readouts" aria-label="Resumen">
+    <div class="gauge"><span class="lbl">Total</span><span class="val" id="gTotal">0</span><div class="bar"><i id="bTotal"></i></div></div>
+    <div class="gauge c-todo"><span class="lbl">Por empezar</span><span class="val" id="gTodo">0</span><div class="bar"><i id="bTodo"></i></div></div>
+    <div class="gauge c-doing"><span class="lbl">En proceso</span><span class="val" id="gDoing">0</span><div class="bar"><i id="bDoing"></i></div></div>
+    <div class="gauge c-done"><span class="lbl">Finalizado</span><span class="val" id="gDone">0</span><div class="bar"><i id="bDone"></i></div></div>
+  </section>
+
+  <p class="notice" id="notice" hidden></p>
+
+  <main class="station" id="station"></main>
+</div>
+
+<div class="overlay" id="overlay" hidden>
+  <form class="editor" id="editor" aria-labelledby="editorTitle">
+    <h2 id="editorTitle">Nueva tarea</h2>
+    <div class="field">
+      <label for="fTitle">Título</label>
+      <input id="fTitle" maxlength="140" required placeholder="Ej.: Entregar informe al cliente">
+    </div>
+    <div class="field">
+      <label for="fDesc">Qué nos piden</label>
+      <textarea id="fDesc" maxlength="4000" placeholder="Detalle de lo que hay que hacer, requisitos, enlaces…"></textarea>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="fStatus">Estado</label>
+        <select id="fStatus">
+          <option value="todo">Por empezar</option>
+          <option value="doing">En proceso</option>
+          <option value="done">Finalizado</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="fOwner">Responsable</label>
+        <input id="fOwner" maxlength="40" placeholder="¿Quién la hace?" list="owners">
+        <datalist id="owners"></datalist>
+      </div>
+      <div class="field">
+        <label for="fDue">Fecha límite</label>
+        <input id="fDue" type="date">
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" id="cancelBtn">Cancelar</button>
+      <button type="submit" class="primary" id="saveBtn">Guardar</button>
+    </div>
+  </form>
+</div>
+
+<div class="overlay" id="vaultOverlay" hidden>
+  <section class="editor vault" aria-labelledby="vaultTitle">
+    <div class="vault-head">
+      <h2 id="vaultTitle">Respaldo y papelera</h2>
+      <button type="button" class="ghost" id="vaultClose">Cerrar</button>
+    </div>
+    <p class="vault-note">Cada día se guarda sola una copia en la nube de todas las tareas (se conservan las últimas 14). Lo que borren queda 30 días en la papelera.</p>
+
+    <h3 class="vault-sub">Papelera</h3>
+    <div class="vault-list" id="trashList"></div>
+
+    <h3 class="vault-sub">Copias automáticas</h3>
+    <div class="vault-list" id="backupList"></div>
+
+    <h3 class="vault-sub">Copia en tu dispositivo</h3>
+    <div class="actions start">
+      <button type="button" id="exportBtn">Descargar copia ahora</button>
+      <label class="filebtn" for="importFile">Restaurar desde archivo</label>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+    <p class="vault-msg" id="vaultMsg" role="status"></p>
+  </section>
+</div>
+
+
+<script>window.SPACE = { full: (() => { try { return localStorage.getItem("fx") === "full"; } catch { return false; } })() };</script>
+<script src="space.js"></script>
+<script src="fx.js"></script>
+<script type="module" src="app.js"></script>
+<script>
+if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+</script>
+</body>
+</html>

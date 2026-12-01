@@ -1,0 +1,33 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Solo estas dos cuentas pueden entrar. Reemplazá con los UID reales (Paso 4 de la guía).
+    function isMember() {
+      return request.auth != null
+        && request.auth.uid in ['PEGAR_UID_1', 'PEGAR_UID_2'];
+    }
+
+    function validTask() {
+      let t = request.resource.data;
+      return t.title is string && t.title.size() > 0 && t.title.size() <= 140
+        && (!('description' in t) || (t.description is string && t.description.size() <= 4000))
+        && (!('status' in t) || t.status in ['todo', 'doing', 'done'])
+        && (!('owner' in t) || (t.owner is string && t.owner.size() <= 40));
+    }
+
+    match /tasks/{taskId} {
+      allow read, delete: if isMember();
+      allow create, update: if isMember() && validTask();
+    }
+
+    match /backups/{day} {
+      allow read, write: if isMember();
+    }
+
+    // Todo lo demás, cerrado.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
